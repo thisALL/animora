@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   render:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/setup-node@v4
@@ -17,14 +17,30 @@ jobs:
           git checkout e3b817b6afc6cd413466d43f11ba31209e034bbf
           npm init -y
           npm install react@19 react-dom@19 remotion@4 @remotion/cli@4 @remotion/three@4 three @react-three/fiber@9 @react-three/postprocessing@3 postprocessing
-          mkdir -p public
+          mkdir -p public/bridge/kenney
+          for pack in nature-kit medieval-town-kit; do
+            curl -fL "https://kenney.nl/media/pages/assets/$pack" -o "/tmp/$pack.html" || true
+          done
+          python - <<'PY'
+          import re, pathlib, urllib.request, zipfile, io
+          dest=pathlib.Path('public/bridge/kenney')
+          for pack in ['nature-kit','medieval-town-kit']:
+              p=pathlib.Path('/tmp/'+pack+'.html')
+              if not p.exists(): continue
+              urls=re.findall(r'https://[^"\s<>]+\.zip',p.read_text())
+              for url in urls[:1]:
+                  with zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url).read())) as z:
+                      for n in z.namelist():
+                          if n.lower().endswith('.glb'):
+                              (dest/pathlib.Path(n).name).write_bytes(z.read(n))
+          PY
           cat > index.tsx <<'TS'
           import React from 'react';
           import {Composition,registerRoot} from 'remotion';
           import {BridgeShort,BRIDGE_FRAMES} from './templates/bridge/Bridge';
           registerRoot(()=> <Composition id="BridgeShort" component={BridgeShort} durationInFrames={BRIDGE_FRAMES} fps={30} width={1080} height={1920}/>);
           TS
-          npx remotion render index.tsx BridgeShort ../silent.mp4 --frames=0-129 --gl=angle --concurrency=1 --codec=h264
+          npx remotion render index.tsx BridgeShort ../silent.mp4 --frames=0-129 --gl=swangle --concurrency=1 --codec=h264
       - run: |
           python -m pip install edge-tts
           edge-tts --voice id-ID-ArdiNeural --text 'Bayangkan, sebuah jembatan bisa runtuh karena langkah kaki tentara.' --write-media voice.mp3
