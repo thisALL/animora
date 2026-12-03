@@ -52,25 +52,25 @@ jobs:
           python - <<'PY'
           import asyncio, edge_tts, subprocess
           lines = [
-            (0,4.33,"Bisakah langkah kaki tentara meruntuhkan sebuah jembatan?"),
-            (4.33,9.43,"Bayangkan sebuah jembatan gantung yang menjadi kebanggaan sebuah kota."),
-            (9.43,14.8,"Sekelompok tentara melintas. Setiap sepatu menghentak dengan irama yang sama."),
-            (14.8,17.8,"Di tengah perjalanan, jembatan mulai bergoyang."),
-            (17.8,21.43,"Bukannya berhenti, mereka terus berjalan dalam barisan."),
-            (21.43,27.43,"Setiap hentakan menambah energi pada getaran, terutama jika iramanya mendekati frekuensi alami jembatan."),
-            (27.43,32.9,"Goyangan semakin besar. Rantai dan sambungan menerima beban yang terus berubah."),
-            (32.9,37.8,"Dalam ilustrasi ini, sambungan akhirnya gagal dan sebagian jembatan runtuh."),
-            (37.8,43.43,"Para tentara jatuh ke sungai. Ini adalah ilustrasi bahaya getaran pada struktur."),
-            (43.43,47.03,"Fenomena penguatan getaran ini disebut resonansi."),
-            (47.03,54,"Seperti mendorong ayunan. Jika dorongan diberikan pada saat yang tepat, ayunan bergerak semakin tinggi."),
-            (54,57.83,"Langkah serempak dapat memberikan dorongan berulang yang serupa."),
-            (57.83,62.1,"Itulah mengapa tentara dapat diperintahkan memutus langkah saat menyeberangi jembatan."),
-            (62.1,67.5,"Kadang, berjalan tidak serempak justru lebih aman. Itulah kekuatan resonansi.")
+            (0,4.33,"Can soldiers destroy a bridge just by marching?"),
+            (4.33,9.43,"Imagine a suspension bridge, the pride of an entire town."),
+            (9.43,14.8,"A group of soldiers crosses it, every boot striking in the same rhythm."),
+            (14.8,17.8,"Halfway across, the bridge starts to bounce."),
+            (17.8,21.43,"Instead of slowing down, the soldiers keep marching."),
+            (21.43,27.43,"Each step adds energy when the rhythm matches the bridge's natural frequency."),
+            (27.43,32.9,"The motion grows stronger, putting repeated stress on the structure."),
+            (32.9,37.8,"In this illustration, a connection fails and the bridge collapses."),
+            (37.8,43.43,"The soldiers fall into the river, showing how dangerous structural vibrations can be."),
+            (43.43,47.03,"This amplification of motion is called resonance."),
+            (47.03,54,"Think of a swing. Push at just the right moment, and it swings higher and higher."),
+            (54,57.83,"Marching in sync can create the same effect."),
+            (57.83,62.1,"That's why soldiers may be ordered to break step when crossing bridges."),
+            (62.1,67.5,"Sometimes, walking out of rhythm is safer. That's the power of resonance.")
           ]
           async def main():
               for i,(a,b,s) in enumerate(lines):
                   p=f'narration/{i}.mp3'
-                  await edge_tts.Communicate(s,'id-ID-ArdiNeural').save(p)
+                  await edge_tts.Communicate(s,'en-US-GuyNeural').save(p)
                   d=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',p]))
                   speed=max(1,d/(b-a-0.15))
                   filters=f'atempo={speed:.5f},apad,atrim=duration={b-a:.5f}'
@@ -79,8 +79,14 @@ jobs:
                   for i in range(len(lines)): f.write(f"file '{i}.wav'\n")
               subprocess.run(['ffmpeg','-y','-loglevel','error','-f','concat','-safe','0','-i','narration/list.txt','-c:a','libmp3lame','voice.mp3'],check=True)
           asyncio.run(main())
+          def stamp(t):
+              ms=round(t*1000)
+              return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}'
+          with open('captions.srt','w') as f:
+              for i,(a,b,line) in enumerate(lines):
+                  f.write(f'{i+1}\n{stamp(a)} --> {stamp(b)}\n{line}\n\n')
           PY
-          ffmpeg -y -i silent.mp4 -i voice.mp3 -map 0:v -map 1:a -af apad -c:v copy -c:a aac -shortest preview.mp4
+          ffmpeg -y -i silent.mp4 -i voice.mp3 -map 0:v -map 1:a -af apad -vf "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=15,Bold=1,Outline=2,Alignment=2,MarginV=65'" -c:v libx264 -preset fast -crf 19 -c:a aac -shortest preview.mp4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -89,4 +95,5 @@ jobs:
             preview.mp4
             silent.mp4
             voice.mp3
+            captions.srt
           if-no-files-found: warn
