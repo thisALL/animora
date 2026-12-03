@@ -11,6 +11,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
       - run: |
           git clone https://github.com/mromidev/claude-animated-shorts.git source
           cd source
@@ -46,6 +51,11 @@ jobs:
           edge-tts --voice id-ID-ArdiNeural --text 'Bayangkan, sebuah jembatan bisa runtuh karena langkah kaki tentara.' --write-media voice.mp3
           ffmpeg -y -i silent.mp4 -i voice.mp3 -map 0:v -map 1:a -af apad -c:v copy -c:a aac -shortest preview.mp4
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: animora-preview
-          path: preview.mp4
+          path: |
+            preview.mp4
+            silent.mp4
+            voice.mp3
+          if-no-files-found: warn
