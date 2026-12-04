@@ -1,0 +1,22 @@
+name: Animora 10s Motion Test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm init -y
+          npm install react@19 react-dom@19 remotion@4 @remotion/cli@4 @remotion/three@4 three @react-three/fiber@9
+          npx remotion render episodes/motion-test.tsx MotionTest preview.mp4 --gl=swangle --concurrency=2 --codec=h264
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animora-motion-test
+          path: preview.mp4
