@@ -1,0 +1,60 @@
+name: Animora EP02 Stickman Gravity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
+      - run: |
+          git clone https://github.com/thisALL/animora.git source
+          cd source
+          npm init -y
+          npm install react@19 react-dom@19 remotion@4 @remotion/cli@4 @remotion/three@4 three @react-three/fiber@9
+          npx remotion render episodes/gravity.tsx Gravity ../silent.mp4 --gl=swangle --concurrency=2 --codec=h264
+      - run: |
+          python -m pip install edge-tts
+          mkdir -p narration
+          python - <<'PY'
+          import asyncio, edge_tts, subprocess
+          lines = [[0,7,"Imagine walking down the street when gravity suddenly disappears for five seconds."],[7,14,"A small push from your feet could send you drifting upward."],[14,21,"Without gravity pulling you down, you cannot simply walk back to the ground."],[21,28,"Loose objects could drift too, depending on their initial motion."],[28,35,"When gravity returns, anything above the ground begins falling again."],[35,42,"Even a short fall can hurt. Your landing depends on how high and fast you were moving."],[42,49,"This is a fictional scenario. Earth's gravity cannot simply switch off like a light."],[49,56,"Gravity keeps us grounded every day. Imagine life without it!"]]
+          async def main():
+              for i,(a,b,s) in enumerate(lines):
+                  p=f'narration/{i}.mp3'
+                  await edge_tts.Communicate(s,'en-US-GuyNeural').save(p)
+                  d=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',p]))
+                  speed=max(1,d/(b-a-0.15))
+                  filters=f'atempo={speed:.5f},apad,atrim=duration={b-a:.5f}'
+                  subprocess.run(['ffmpeg','-y','-loglevel','error','-i',p,'-af',filters,'-ar','48000','-ac','1',f'narration/{i}.wav'],check=True)
+              with open('narration/list.txt','w') as f:
+                  for i in range(len(lines)): f.write(f"file '{i}.wav'\n")
+              subprocess.run(['ffmpeg','-y','-loglevel','error','-f','concat','-safe','0','-i','narration/list.txt','-c:a','libmp3lame','voice.mp3'],check=True)
+          asyncio.run(main())
+          def stamp(t):
+              ms=round(t*1000)
+              return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}'
+          with open('captions.srt','w') as f:
+              for i,(a,b,line) in enumerate(lines):
+                  f.write(f'{i+1}\n{stamp(a)} --> {stamp(b)}\n{line}\n\n')
+          PY
+          ffmpeg -y -i silent.mp4 -i voice.mp3 -map 0:v -map 1:a -af apad -vf "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=11,Bold=1,Outline=2,Alignment=2,MarginV=65'" -c:v libx264 -preset fast -crf 19 -c:a aac -shortest preview.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: animora-gravity
+          path: |
+            preview.mp4
+            silent.mp4
+            voice.mp3
+            captions.srt
+          if-no-files-found: warn
