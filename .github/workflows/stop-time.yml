@@ -1,0 +1,71 @@
+name: Animora EP02 Stop Time
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python -m pip install edge-tts
+          git clone https://github.com/mromidev/claude-animated-shorts.git source
+          cd source
+          git checkout e3b817b6afc6cd413466d43f11ba31209e034bbf
+          cp ../episodes/stop-time.tsx index.tsx
+          npm init -y
+          npm install react@19 react-dom@19 remotion@4 @remotion/cli@4 @remotion/three@4 three @react-three/fiber@9
+          npx remotion render index.tsx StopTime ../silent.mp4 --scale=0.5 --gl=swangle --concurrency=2 --codec=h264
+          cp LICENSE ../upstream-LICENSE.txt
+      - run: |
+          cat > voice.py <<'PY'
+          import asyncio, edge_tts, subprocess
+          lines = [
+          (0,5,"Imagine a car racing toward you. Then, suddenly, everything stops."),
+          (5,12,"The engine goes silent. Nobody moves. Somehow, you can still walk."),
+          (12,18,"You explore the street. Every person is frozen in the middle of a step."),
+          (18,24,"Even the cars are stuck. You have the entire city to yourself."),
+          (24,30,"You wave at strangers. No reaction. This is getting a little weird."),
+          (30,36,"But here is the catch. If light really stopped, you could not see anything."),
+          (36,42,"And if air molecules stopped moving, breathing would become impossible."),
+          (42,48,"So your superpower would need to bend the rules of physics, too."),
+          (48,53,"You hurry back to safety before your borrowed time runs out."),
+          (53,60,"And just like that, the world moves again. Nobody knows what happened. Except you.")
+          ]
+          async def main():
+              subs=[]
+              args=['ffmpeg','-y','-f','lavfi','-i','anullsrc=r=44100:cl=mono']
+              filters=[]
+              for i,(a,b,s) in enumerate(lines):
+                  fn=f'line{i}.mp3'
+                  await edge_tts.Communicate(s,'en-US-GuyNeural',rate='+8%').save(fn)
+                  args+=['-i',fn]
+                  filters.append(f'[{i+1}:a]atrim=duration={b-a},adelay={a*1000}:all=1[v{i}]')
+                  words=s.split()
+                  chunks=[' '.join(words[j:j+5]) for j in range(0,len(words),5)]
+                  def stamp(t):
+                      m=int(round(t*1000));return f'{m//3600000:02}:{m//60000%60:02}:{m//1000%60:02},{m%1000:03}'
+                  for j,c in enumerate(chunks):
+                      start=a+(b-a)*j/len(chunks);end=a+(b-a)*(j+1)/len(chunks)
+                      subs.append(f'{len(subs)+1}\n{stamp(start)} --> {stamp(end)}\n{c}\n')
+              filters.append('[0:a]'+''.join(f'[v{i}]' for i in range(len(lines)))+f'amix=inputs={len(lines)+1}:duration=first:normalize=0[out]')
+              subprocess.run(args+['-filter_complex',';'.join(filters),'-map','[out]','-t','60','voice.mp3'],check=True)
+              open('captions.srt','w').write('\n'.join(subs))
+          asyncio.run(main())
+          PY
+          python voice.py
+          ffmpeg -y -i silent.mp4 -i voice.mp3 -vf "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=10.5,Bold=1,Outline=1,Alignment=2,MarginV=48'" -c:v libx264 -crf 20 -c:a aac -t 60 preview.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animora-ep02-stop-time
+          path: |
+            preview.mp4
+            captions.srt
+            upstream-LICENSE.txt
